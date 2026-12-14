@@ -1,5 +1,6 @@
-#include <glad/gl.h>
-#include <GLFW/glfw3.h>
+// GLEW подключаем до заголовков, которые могут подключать OpenGL.
+#include <GL/glew.h>
+#include <SFML/Window.hpp>
 
 #include "shaders.hpp"
 #include "shapes.hpp"
@@ -99,20 +100,27 @@ void setShapeViewport(int index, int width, int height)
     glViewport(left + index * side, (height - side) / 2, side, side);
 }
 
-void onKey(GLFWwindow* window, int key, int, int action, int)
+bool processEvents(sf::Window& window, bool& wireframe)
 {
-    if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
-        glfwSetWindowShouldClose(window, GLFW_TRUE);
+    while (const auto event = window.pollEvent()) {
+        // Окно закроется после освобождения ресурсов OpenGL в функции run.
+        if (event->is<sf::Event::Closed>()) {
+            return false;
+        }
+        if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
+            if (key->code == sf::Keyboard::Key::Escape) {
+                return false;
+            }
+            if (key->code == sf::Keyboard::Key::W) {
+                // Переключаем отображение между треугольниками и их рёбрами.
+                wireframe = !wireframe;
+            }
+        }
     }
-    if (key == GLFW_KEY_W && action == GLFW_PRESS) {
-        // Переключаем отображение между заполненными треугольниками и их рёбрами.
-        static bool wireframe = false;
-        wireframe = !wireframe;
-        glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
-    }
+    return true;
 }
 
-void run(GLFWwindow* window)
+void run(sf::Window& window)
 {
     const GLuint program = createProgram();
     const auto fanVertices = shapes::makeFan();
@@ -122,14 +130,24 @@ void run(GLFWwindow* window)
     const Mesh fan = upload(fanVertices);
     const Mesh pentagon = upload(pentagonVertices);
 
-    glfwSetKeyCallback(window, onKey);
+    bool wireframe = false;
     glClearColor(0.08f, 0.09f, 0.12f, 1.0f);
     glUseProgram(program);
 
-    while (!glfwWindowShouldClose(window)) {
-        int width = 0;
-        int height = 0;
-        glfwGetFramebufferSize(window, &width, &height);
+    bool running = true;
+    while (running) {
+        running = processEvents(window, wireframe);
+        // После обработки событий явно активируем контекст окна SFML.
+        if (!window.setActive(true)) {
+            throw std::runtime_error("Failed to activate the OpenGL context.");
+        }
+        if (!running) {
+            break;
+        }
+        const auto size = window.getSize();
+        const int width = static_cast<int>(size.x);
+        const int height = static_cast<int>(size.y);
+        glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
         glClear(GL_COLOR_BUFFER_BIT);
 
         // Слева рисуем четырёхугольник из двух треугольников с общим ребром.
@@ -147,9 +165,8 @@ void run(GLFWwindow* window)
         glBindVertexArray(pentagon.vao);
         glDrawArrays(GL_TRIANGLE_FAN, 0, static_cast<GLsizei>(pentagonVertices.size()));
 
-        // Показываем готовый кадр и обрабатываем события окна и клавиатуры.
-        glfwSwapBuffers(window);
-        glfwPollEvents();
+        // SFML меняет буферы и показывает готовый кадр.
+        window.display();
     }
 
     // Освобождаем ресурсы, пока контекст OpenGL ещё доступен.
@@ -165,45 +182,42 @@ void run(GLFWwindow* window)
 
 int main()
 {
-    glfwSetErrorCallback([](int code, const char* description) {
-        std::cerr << "GLFW error " << code << ": " << description << '\n';
-    });
-    if (!glfwInit()) {
-        return 1;
-    }
-
-    // Запрашиваем контекст OpenGL 3.3 с современным профилем Core.
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-#ifdef __APPLE__
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-#endif
-    GLFWwindow* window = glfwCreateWindow(
-        1080, 420, "Lab 11 | Quadrilateral - Fan - Pentagon | W: wireframe | Esc: exit",
-        nullptr, nullptr);
-    if (!window) {
-        glfwTerminate();
-        return 1;
-    }
-    glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
-
-    int result = 0;
-    // Загружаем адреса функций OpenGL после создания и активации контекста.
-    if (!gladLoadGL(glfwGetProcAddress)) {
-        std::cerr << "Failed to load OpenGL 3.3 functions.\n";
-        result = 1;
-    } else {
-        try {
-            run(window);
-        } catch (const std::exception& error) {
-            std::cerr << error.what() << '\n';
-            result = 1;
+    try {
+        // SFML создаёт окно и контекст OpenGL 3.3 с профилем Core.
+        sf::ContextSettings settings;
+        settings.majorVersion = 3;
+        settings.minorVersion = 3;
+        settings.attributeFlags = sf::ContextSettings::Core;
+        sf::Window window(
+            sf::VideoMode({1080, 420}),
+            "Lab 11 | SFML + GLEW | W: wireframe | Esc: exit",
+            sf::Style::Default, sf::State::Windowed, settings);
+        if (!window.isOpen() || !window.setActive(true)) {
+            throw std::runtime_error("Failed to create an active SFML window.");
         }
-    }
+        window.setVerticalSyncEnabled(true);
+        window.setKeyRepeatEnabled(false);
 
-    glfwDestroyWindow(window);
-    glfwTerminate();
-    return result;
+        // Загружаем функции OpenGL через GLEW после активации контекста.
+        glewExperimental = GL_TRUE;
+        const GLenum status = glewInit();
+        if (status != GLEW_OK) {
+            throw std::runtime_error(
+                std::string("GLEW initialization failed: ") +
+                reinterpret_cast<const char*>(glewGetErrorString(status)));
+        }
+        if (!GLEW_VERSION_3_3) {
+            throw std::runtime_error("OpenGL 3.3 is required.");
+        }
+
+        // GLEW может оставить GL_INVALID_ENUM при проверке расширений в Core.
+        while (glGetError() != GL_NO_ERROR) {}
+
+        run(window);
+        // Окно и контекст освобождаются автоматически при выходе из блока.
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+    return 0;
 }

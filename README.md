@@ -1,8 +1,10 @@
-# Лабораторная № 11 — построение 2D-фигур в OpenGL
+# Лабораторная № 11: построение 2D-фигур в OpenGL
 
 Реализован **пункт 1**: четырёхугольник, веер и правильный пятиугольник.
 Все три фигуры показаны одновременно, слева направо, в одном окне.
-Используются C++17, OpenGL 3.3 Core, GLFW 3.4 и GLAD 2.
+Используются C++17, OpenGL 3.3 Core, SFML 3.1.0 и GLEW 2.3.1.
+SFML создаёт окно и контекст OpenGL, обрабатывает события и меняет буферы.
+GLEW загружает функции OpenGL. Сами фигуры рисуются вызовами OpenGL.
 
 ## Построение фигур
 
@@ -24,17 +26,19 @@
 чтобы замкнуть веер. Равномерный угловой шаг обеспечивает равенство сторон
 и углов. Квадратные области вывода сохраняют пропорции при изменении окна.
 
-**Управление:** `W` — показать/скрыть рёбра треугольников; `Esc` — закрыть окно.
+**Управление:** `W` - показать/скрыть рёбра треугольников; `Esc` - закрыть окно.
 
 ## Сборка и запуск
 
-Нужны CMake 3.20+, Git и компилятор C++17. Видеодрайвер должен поддерживать
-OpenGL 3.3. При первой настройке нужен интернет для загрузки GLFW;
-сгенерированные файлы GLAD уже включены в репозиторий.
+Нужны CMake 3.28+, Git и компилятор C++17. Видеодрайвер должен поддерживать
+OpenGL 3.3. При первой настройке нужен интернет для загрузки SFML и GLEW.
+Обе библиотеки собираются автоматически из исходников и подключаются статически.
+Устанавливать SFML и GLEW отдельно или копировать их DLL не нужно.
+Используется API SFML 3, поэтому исходники не рассчитаны на SFML 2.
 
 Команды выполняются из каталога `2D_shapes_opengl`.
 
-### Windows — Visual Studio 2022 (компонент «Разработка классических приложений на C++»)
+### Windows: Visual Studio 2022 (компонент «Разработка классических приложений на C++»)
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -42,7 +46,7 @@ cmake --build build --config Release
 .\build\Release\shapes_2d.exe
 ```
 
-### Windows — MinGW-w64 и Ninja
+### Windows: MinGW-w64 и Ninja
 
 Компиляторы `gcc` и `g++`, а также `ninja` должны быть доступны через `PATH`.
 Используйте отдельный каталог сборки при смене компилятора или генератора.
@@ -55,11 +59,11 @@ cmake --build build-mingw
 
 ### Linux
 
-Кроме компилятора и CMake нужны пакеты разработки X11 и Wayland для GLFW.
+Кроме компилятора и CMake нужны пакеты разработки X11, udev и OpenGL.
 Для Ubuntu/Debian:
 
 ```bash
-sudo apt install build-essential cmake git libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev libxkbcommon-dev wayland-protocols
+sudo apt install build-essential cmake git libx11-dev libxrandr-dev libxcursor-dev libxi-dev libudev-dev libgl1-mesa-dev libegl1-mesa-dev
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/shapes_2d
@@ -67,17 +71,17 @@ cmake --build build
 
 ## Файлы и продолжение работы
 
-- `src/shapes.hpp` — координаты и генерация вершин трёх фигур.
-- `src/main.cpp` — окно, VAO/VBO, атрибут позиции и три вызова `glDrawArrays`.
-- `src/shaders.hpp` — минимальные вершинный и фрагментный шейдеры.
-- `third_party/glad` — загрузчик функций OpenGL 3.3.
+- `src/shapes.hpp`: координаты и генерация вершин трёх фигур.
+- `src/main.cpp`: окно SFML, инициализация GLEW, VAO/VBO и три вызова `glDrawArrays`.
+- `src/shaders.hpp`: минимальные вершинный и фрагментный шейдеры.
+- `CMakeLists.txt`: загрузка и сборка SFML и GLEW.
 
 Для отображения геометрии используется один служебный белый цвет.
-Отдельные варианты закрашивания из пунктов 2–4 здесь не добавлены.
+Отдельные варианты закрашивания из пунктов 2-4 здесь не добавлены.
 Коллеги могут менять шейдеры в `src/shaders.hpp`, добавлять uniform-переменные
 рядом с `glUseProgram` и расширять `Vertex` и настройку атрибутов в `upload`
 для передачи индивидуальных цветов вершин. Первый атрибут (`location = 0`)
 уже занят двумерной позицией.
 
-Документация: [GLFW — начало работы](https://www.glfw.org/docs/3.4/quick.html),
-[генератор GLAD](https://github.com/Dav1dde/glad).
+Документация: [SFML и OpenGL](https://www.sfml-dev.org/tutorials/3.1/window/opengl/),
+[инициализация GLEW](https://glew.sourceforge.net/basic.html).
