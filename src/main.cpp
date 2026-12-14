@@ -37,7 +37,7 @@ GLuint compileShader(GLenum type, const char* source)
 }
 
 // Объединяем вершинный и фрагментный шейдеры в одну программу.
-GLuint createProgram()
+GLuint createProgram(const char* fragmentShaderSource)
 {
     const GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexShaderSource);
     GLuint fragment = 0;
@@ -100,7 +100,21 @@ void setShapeViewport(int index, int width, int height)
     glViewport(left + index * side, (height - side) / 2, side, side);
 }
 
-bool processEvents(sf::Window& window, bool& wireframe)
+enum class ColorMode {
+    ShaderConstants, // Задание 2: цвет записан в исходном коде фрагментного шейдера.
+    Uniforms         // Задание 3: цвет передаётся через uniform из main.cpp.
+};
+
+void updateWindowTitle(sf::Window& window, ColorMode colorMode)
+{
+    if (colorMode == ColorMode::ShaderConstants) {
+        window.setTitle("Lab 11 | ACTIVE: 2 - shader constants | 3 - uniforms | W - wireframe | Esc - exit");
+    } else {
+        window.setTitle("Lab 11 | ACTIVE: 3 - uniforms | 2 - shader constants | W - wireframe | Esc - exit");
+    }
+}
+
+bool processEvents(sf::Window& window, bool& wireframe, ColorMode& colorMode)
 {
     while (const auto event = window.pollEvent()) {
         // Окно закроется после освобождения ресурсов OpenGL в функции run.
@@ -115,6 +129,16 @@ bool processEvents(sf::Window& window, bool& wireframe)
                 // Переключаем отображение между треугольниками и их рёбрами.
                 wireframe = !wireframe;
             }
+            if (key->code == sf::Keyboard::Key::Num2) {
+                colorMode = ColorMode::ShaderConstants;
+                updateWindowTitle(window, colorMode);
+                std::cout << "Active mode: 2 - colors are constants in fragment shaders\n";
+            }
+            if (key->code == sf::Keyboard::Key::Num3) {
+                colorMode = ColorMode::Uniforms;
+                updateWindowTitle(window, colorMode);
+                std::cout << "Active mode: 3 - colors are passed through uniform variables\n";
+            }
         }
     }
     return true;
@@ -122,7 +146,20 @@ bool processEvents(sf::Window& window, bool& wireframe)
 
 void run(sf::Window& window)
 {
-    const GLuint program = createProgram();
+    // Для задания 2 каждой фигуре соответствует свой шейдер с цветом-константой.
+    const std::array<GLuint, 3> constantColorPrograms = {{
+        createProgram(quadrilateralFragmentShaderSource),
+        createProgram(fanFragmentShaderSource),
+        createProgram(pentagonFragmentShaderSource)
+    }};
+
+    // Для задания 3 используется одна программа, а цвет меняется через uniform.
+    const GLuint uniformColorProgram = createProgram(uniformFragmentShaderSource);
+    const GLint colorUniformLocation = glGetUniformLocation(uniformColorProgram, "uColor");
+    if (colorUniformLocation < 0) {
+        throw std::runtime_error("Uniform uColor was not found in the fragment shader.");
+    }
+
     const auto fanVertices = shapes::makeFan();
     const auto pentagonVertices = shapes::makePentagon();
     // Для каждой фигуры создаём отдельные VAO и VBO.
@@ -131,12 +168,14 @@ void run(sf::Window& window)
     const Mesh pentagon = upload(pentagonVertices);
 
     bool wireframe = false;
+    // По умолчанию включено задание 3 (передача цвета через uniform).
+    ColorMode colorMode = ColorMode::Uniforms;
+    updateWindowTitle(window, colorMode);
     glClearColor(0.08f, 0.09f, 0.12f, 1.0f);
-    glUseProgram(program);
 
     bool running = true;
     while (running) {
-        running = processEvents(window, wireframe);
+        running = processEvents(window, wireframe, colorMode);
         // После обработки событий явно активируем контекст окна SFML.
         if (!window.setActive(true)) {
             throw std::runtime_error("Failed to activate the OpenGL context.");
@@ -153,16 +192,35 @@ void run(sf::Window& window)
         // Слева рисуем четырёхугольник из двух треугольников с общим ребром.
         setShapeViewport(0, width, height);
         glBindVertexArray(quadrilateral.vao);
+        if (colorMode == ColorMode::ShaderConstants) {
+            glUseProgram(constantColorPrograms[0]);
+        } else {
+            glUseProgram(uniformColorProgram);
+            // В режиме 3 используем другую палитру, чтобы переключение было заметно.
+            glUniform4f(colorUniformLocation, 1.00f, 0.55f, 0.05f, 1.0f);
+        }
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
         // В центре рисуем веер из треугольников с общей вершиной.
         setShapeViewport(1, width, height);
         glBindVertexArray(fan.vao);
+        if (colorMode == ColorMode::ShaderConstants) {
+            glUseProgram(constantColorPrograms[1]);
+        } else {
+            glUseProgram(uniformColorProgram);
+            glUniform4f(colorUniformLocation, 0.65f, 0.25f, 0.95f, 1.0f);
+        }
         glDrawArrays(GL_TRIANGLE_FAN, 0, static_cast<GLsizei>(fanVertices.size()));
 
         // Справа рисуем замкнутый веер, образующий правильный пятиугольник.
         setShapeViewport(2, width, height);
         glBindVertexArray(pentagon.vao);
+        if (colorMode == ColorMode::ShaderConstants) {
+            glUseProgram(constantColorPrograms[2]);
+        } else {
+            glUseProgram(uniformColorProgram);
+            glUniform4f(colorUniformLocation, 0.05f, 0.75f, 0.85f, 1.0f);
+        }
         glDrawArrays(GL_TRIANGLE_FAN, 0, static_cast<GLsizei>(pentagonVertices.size()));
 
         // SFML меняет буферы и показывает готовый кадр.
@@ -171,11 +229,15 @@ void run(sf::Window& window)
 
     // Освобождаем ресурсы, пока контекст OpenGL ещё доступен.
     glBindVertexArray(0);
+    glUseProgram(0);
     for (const Mesh mesh : {quadrilateral, fan, pentagon}) {
         glDeleteBuffers(1, &mesh.vbo);
         glDeleteVertexArrays(1, &mesh.vao);
     }
-    glDeleteProgram(program);
+    glDeleteProgram(uniformColorProgram);
+    for (const GLuint constantProgram : constantColorPrograms) {
+        glDeleteProgram(constantProgram);
+    }
 }
 
 } // Конец анонимного пространства имён.
@@ -190,7 +252,7 @@ int main()
         settings.attributeFlags = sf::ContextSettings::Core;
         sf::Window window(
             sf::VideoMode({1080, 420}),
-            "Lab 11 | SFML + GLEW | W: wireframe | Esc: exit",
+            "Lab 11 | 2: shader constants | 3: uniforms | W: wireframe | Esc: exit",
             sf::Style::Default, sf::State::Windowed, settings);
         if (!window.isOpen() || !window.setActive(true)) {
             throw std::runtime_error("Failed to create an active SFML window.");

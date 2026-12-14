@@ -1,7 +1,6 @@
 #pragma once
 
-// Минимальные шейдеры для отображения геометрии в контексте OpenGL Core.
-// Пункты 2-4 можно реализовать здесь и в коде загрузки вершин в main.cpp.
+// Вершинный шейдер общий для всех способов закрашивания.
 inline constexpr const char* vertexShaderSource = R"glsl(
 #version 330 core
 layout (location = 0) in vec2 aPosition;
@@ -13,13 +12,45 @@ void main()
 }
 )glsl";
 
-inline constexpr const char* fragmentShaderSource = R"glsl(
+// Задание 2: цвет каждой фигуры задан непосредственно в её фрагментном шейдере.
+inline constexpr const char* quadrilateralFragmentShaderSource = R"glsl(
 #version 330 core
 out vec4 FragColor;
 
 void main()
 {
-    // Базовый белый цвет позволяет увидеть построенные фигуры.
-    FragColor = vec4(1.0);
+    FragColor = vec4(0.95, 0.25, 0.25, 1.0); // Красный четырёхугольник.
+}
+)glsl";
+
+inline constexpr const char* fanFragmentShaderSource = R"glsl(
+#version 330 core
+out vec4 FragColor;
+
+void main()
+{
+    FragColor = vec4(0.20, 0.80, 0.35, 1.0); // Зелёный веер.
+}
+)glsl";
+
+inline constexpr const char* pentagonFragmentShaderSource = R"glsl(
+#version 330 core
+out vec4 FragColor;
+
+void main()
+{
+    FragColor = vec4(0.25, 0.45, 0.95, 1.0); // Синий пятиугольник.
+}
+)glsl";
+
+// Задание 3: один фрагментный шейдер получает цвет из основной программы.
+inline constexpr const char* uniformFragmentShaderSource = R"glsl(
+#version 330 core
+uniform vec4 uColor;
+out vec4 FragColor;
+
+void main()
+{
+    FragColor = uColor;
 }
 )glsl";
